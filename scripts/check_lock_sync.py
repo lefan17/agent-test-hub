@@ -9,6 +9,7 @@
 
 退出码：0 一致；1 漂移或解析失败。
 """
+
 from __future__ import annotations
 
 import re
@@ -72,8 +73,7 @@ def main() -> int:
             issues.append(f"  {raw}：requirements.txt:{line_no} 声明了，requirements.lock 里没有这个包")
         elif got[1] != spec:
             issues.append(
-                f"  {name} 版本漂移：requirements.txt:{line_no} 写 {spec}，"
-                f"requirements.lock:{got[2]} 写 {got[1]}"
+                f"  {name} 版本漂移：requirements.txt:{line_no} 写 {spec}，requirements.lock:{got[2]} 写 {got[1]}"
             )
     if problems or issues:
         for problem in problems:
