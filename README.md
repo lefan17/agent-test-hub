@@ -280,10 +280,10 @@ MockBrain，而 `brain_name` 仍是 `llm` —— 看起来像"模型服务不稳
 **刻意不自动继承环境变量** —— 自动继承正是这个缺陷的来源，也让「LLM 调用的凭据与流量
 经过不明代理」变成一个默认行为。
 
-**验收**：`tests/test_llm_transport.py`（5 条），其中一条是**反向验证**
-（不传自定义客户端时 `ChatOpenAI(...)` 必须抛 `InvalidURL`，将来 httpx 修了这个解析，
-它会变红提醒可以删掉规避措施），一条是显式代理的**对偶验证**（传了 proxy 必须真的
-生成 mount 规则）。可证伪性实测：把两个客户端参数删掉 → 立刻 2 failed。
+**验收**：`tests/test_llm_transport.py`（5 条）。升级到 langchain-openai 1.8.11
+带来 httpx 0.29.0 后，上游构造期崩溃已修复；`test_bracketed_ipv6_in_no_proxy_no_longer_crashes`
+现在断言 `ChatOpenAI(...)` 可正常构造。本仓库仍显式传自定义客户端，一条是显式代理的
+**对偶验证**（传了 proxy 必须真的生成 mount 规则）。
 
 ### 为什么 pip-audit 是非阻塞的
 
@@ -412,7 +412,7 @@ flowchart TD
 
 ### 1. 环境要求
 
-- Python 3.9+（推荐 3.10+，本项目在 3.12 上验证）
+- Python 3.11+（LangChain 1.x / LangGraph 1.x 的最低要求；本项目在 3.12 上验证）
 - 本机装有 Chrome 或 Edge（用于 UI 自动化；没有也不影响 API 测试）
 - 可选：DeepSeek / OpenAI / 通义等任意 OpenAI 兼容 API Key
 
@@ -717,7 +717,7 @@ sequenceDiagram
 - **UI 自动化为什么不用 Selenium/Playwright？** 项目默认用系统 Chrome 无头模式（`--dump-dom` + 截图），零驱动零下载；同时内置 Selenium 后端，`--ui-backend selenium` 可切换，体现多方案能力。
 - **RAG 为什么要自己实现 BM25？** 为了不引入任何第三方依赖、保证离线确定性可回归；embedding 后端是可选增强，缺 Key 自动降级，不影响 CI。
 - **怎么把 MockBrain 换成真 LLM？** 配置 `AGENTTEST_LLM_*` 环境变量后加 `--force-llm`。
-- **Python 3.8 能跑吗？** 不行，LangChain/LangGraph 需要 3.9+；本机验证用 Python 3.12。CI 与容器统一用 3.12。
+- **Python 3.8/3.9/3.10 能跑吗？** 不行，升级后的 LangChain 1.x / LangGraph 1.x 需要 Python 3.11+；本机验证用 Python 3.12。CI 与容器统一用 3.12。
 - **CI 有哪些 job？** 六个：`test`（测试 + 覆盖率门槛）、`lint`（mypy + ruff + 锁文件校验）、`container`（compose 静态校验 + 构建 + 冒烟）、`security`（pip-audit，非阻塞）、`commit-msg`（Conventional Commits）、`notify`（仅在失败时触发）。每个 job 都有 `timeout-minutes` 与 pip 缓存；同分支连续 push 会由 `concurrency` 自动取消旧运行。
 - **为什么 CI 里 `pip-audit` 不阻塞？** 它查的是外部漏洞库，与本次改动的代码质量无关；一条正确的提交也可能隔天因为某个依赖被披露新 CVE 而变红。结果照进日志、step summary 与 artifact，但不拦 PR。需要强迫升级时由 Dependabot 自动开 PR。
 - **Dependabot 的配置有哪些坑？** 三条，都写在 `.github/dependabot.yml` 的头部注释里：① `labels` 里的每个名字**必须先在仓库里存在**，否则每个 PR 都会留一条「The following labels could not be found」评论并随之发一封邮件（2026-10-13 因此产生 12 条评论）；② **不要写 `reviewers`**——这个属性正在弃用（官方 dependabot 文档：「the `reviewers` property is closing down」），且它是多余的：review 请求已经由 `CODEOWNERS` 自动产生，两处都写只是把同一份声明写两遍。注意 **`CODEOWNERS` 在单人仓库里同样会请求 review，因此每开一个 PR 仍会有一封「Review requested」邮件**——那是 `CODEOWNERS` 生效的代价，代码侧关不掉（实测：`atd` 与 `p02` 的 dependabot 配置从来没有 `reviewers` 字段，它们的 PR 一样被请求 review）；③ `groups` 的顺序有意义：一个依赖命中多个组时只进**第一个**命中的组，所以「必须锁在一起」的组要排在通配组前面，否则 `langchain` 的补丁级更新会被 `pip-patch` 先抓走，出现「只升了 langchain、没升 langgraph」的装不上的中间态。

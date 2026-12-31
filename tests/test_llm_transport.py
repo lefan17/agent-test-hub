@@ -4,6 +4,8 @@
 时，httpx 0.28.1 会生成 `all://*[::1]` 这个 pattern，解析时把 `1]` 当端口，
 抛 `InvalidURL: Invalid port: ':1]'`。这个解析发生在 `httpx.Client(...)` **构造**
 阶段，所以 `ChatOpenAI(...)` 连实例都造不出来 —— 不是请求失败，是代码在本地就崩。
+升级到 langchain-openai 1.8.11 带来 httpx 0.29.0 后，这个上游构造期崩溃已修复；
+本仓库仍保留自定义传输客户端，避免依赖环境代理变量决定一次调用能不能发出去。
 
 本仓库此前已在 `api_tool` / `run_load.py` 踩过两次「传输层吃代理环境变量」的坑，
 这是第三次，所以留一条钉子而不是只改代码。
@@ -31,32 +33,25 @@ def _client_handlers(client) -> list:
     return list(getattr(client, "_mounts", {}) or [])
 
 
-def test_bracketed_ipv6_in_no_proxy_reproduces_upstream_crash(monkeypatch):
-    """先证明缺陷是真的：不传自定义客户端时，构造 ChatOpenAI 就直接崩。
+def test_bracketed_ipv6_in_no_proxy_no_longer_crashes(monkeypatch):
+    """钉住上游修复：新 httpx 下带方括号的 NO_PROXY 不再让 ChatOpenAI 构造崩溃。
 
-    这条是**反向验证**——它保证下面几条不是永远为真的空断言。如果哪天 httpx 修了
-    这个解析，这条会红，提醒我们「可以把这个规避措施删掉了」。
+    旧版 httpx 0.28.1 这里会抛 InvalidURL；升级到 0.29.0 后应能正常构造。
+    本仓库仍显式传自定义客户端，避免上游回归重新影响调用。
     """
     monkeypatch.setenv("NO_PROXY", _BRACKETED_LOOPBACK)
     monkeypatch.setenv("no_proxy", _BRACKETED_LOOPBACK)
 
     from langchain_openai import ChatOpenAI
 
-    with pytest.raises(Exception) as excinfo:
-        ChatOpenAI(
-            model="deepseek-chat",
-            api_key="sk-test-not-a-real-key",
-            base_url="https://api.deepseek.com/v1",
-            temperature=0,
-            timeout=5,
-        )
-
-    msg = str(excinfo.value)
-    # 不同 httpx 版本的措辞可能不同，钉住最关键的片段即可：
-    # 要么是端口解析失败，要么是 URL 非法。
-    assert "Invalid port" in msg or "InvalidURL" in type(excinfo.value).__name__, (
-        f"预期 httpx 因 [::1] 抛 InvalidURL，实际是 {type(excinfo.value).__name__}: {msg}"
+    chat = ChatOpenAI(
+        model="deepseek-chat",
+        api_key="sk-test-not-a-real-key",
+        base_url="https://api.deepseek.com/v1",
+        temperature=0,
+        timeout=5,
     )
+    assert isinstance(chat, ChatOpenAI)
 
 
 def test_brain_passes_its_own_http_client(monkeypatch):
