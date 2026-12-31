@@ -10,7 +10,7 @@
 
 | 项目 | 要求 |
 | --- | --- |
-| Python | 3.9+（CI 与容器统一用 **3.12**，本机验证版本 3.12.10） |
+| Python | 3.11+（LangChain 1.x 要求；CI 与容器统一用 **3.12**，本机验证版本 3.12.10） |
 | 浏览器 | 可选。装 Chrome 或 Edge 才能跑 `tests/test_ui_tool.py`；没有也不影响 API / RAG 测试 |
 | Node.js | 可选。只有跑 `commitlint` 本地钩子才需要；有零依赖的 Python 替代方案，见第 4 节 |
 
